@@ -1,0 +1,62 @@
+name: 同步官方主线并更新增强版
+
+on:
+  schedule:
+    - cron: '23 20 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/enhanced/**'
+      - '.github/workflows/fork-enhanced.yml'
+
+concurrency:
+  group: fork-enhanced
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  sync:
+    if: github.repository == 'wr516516/ZenlessZoneZero-OneDragon' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_PROMPT_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          sparse-checkout: .github/enhanced
+          persist-credentials: true
+
+      - name: 同步主线并按配置重建
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE/.github/enhanced/sync.ps1" -Publish
+
+      - name: 管理同步告警
+        if: always() && !cancelled()
+        shell: pwsh
+        env:
+          RESULT: ${{ job.status }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $repo = $env:GITHUB_REPOSITORY
+          $title = '增强版自动同步失败'
+          $run = "$env:GITHUB_SERVER_URL/$repo/actions/runs/$env:GITHUB_RUN_ID"
+          $issues = gh api --paginate "repos/$repo/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" --jq '.[] | select(.title=="增强版自动同步失败" and (.pull_request == null)) | .number'
+          $issue = $issues | Select-Object -First 1
+          if ($env:RESULT -eq 'success') {
+              if ($issue) {
+                  gh issue close $issue --repo $repo --comment "同步已恢复。[查看运行记录]($run)"
+              }
+          } elseif (!$issue) {
+              $reason = $env:SYNC_REASON ?? '同步任务未能完成，请检查运行日志。'
+              $body = "@wr516516 $reason`n`n[查看运行记录]($run) · [检查 PR 配置](https://github.com/$repo/blob/main/.github/enhanced/prs.json)`n`n修复后重新运行，成功时会自动关闭此告警。"
+              gh issue create --repo $repo --title $title --body $body --assignee wr516516
+          }

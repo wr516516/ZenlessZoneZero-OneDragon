@@ -39,6 +39,7 @@ jobs:
           persist-credentials: true
 
       - name: 同步主线并按配置重建
+        id: rebuild
         shell: pwsh
         run: |
           & "$env:GITHUB_WORKSPACE/.github/enhanced/sync.ps1" -Publish
@@ -60,6 +61,7 @@ jobs:
           if ($env:RESULT -eq 'success') {
               if ($issue) {
                   gh issue close $issue --repo $repo --comment "同步已恢复。[查看运行记录]($run)"
+                  "recovered=true" >> $env:GITHUB_OUTPUT
               }
           } elseif ($issue) {
               $sent = gh api "repos/$repo/issues/$issue" --jq '.body | contains("<!-- enhanced-bark-sent -->")'
@@ -73,32 +75,46 @@ jobs:
           }
 
       - name: 发送 Bark 更新提醒
-        if: "!cancelled() && ((failure() && steps.alert.outputs.sent != 'true') || (success() && inputs.test_bark))"
+        if: >-
+          !cancelled() && (
+            (failure() && steps.rebuild.outcome != 'success' && steps.alert.outputs.sent != 'true') ||
+            (success() && (steps.alert.outputs.recovered == 'true' || inputs.test_bark))
+          )
         shell: pwsh
         env:
           BARK_KEY: ${{ secrets.ENHANCED_BARK_KEY }}
           RESULT: ${{ job.status }}
           ISSUE: ${{ steps.alert.outputs.issue }}
+          RECOVERED: ${{ steps.alert.outputs.recovered }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           if (!$env:BARK_KEY) { throw '缺少 ENHANCED_BARK_KEY。' }
-          $test = $env:RESULT -eq 'success'
+          if ($env:RECOVERED -eq 'true') {
+              $title = '一条龙 · 云端同步已恢复'
+              $message = '增强版已成功同步，告警已关闭。点击查看运行记录。'
+          } elseif ($env:RESULT -eq 'success') {
+              $title = '一条龙 · 通知测试'
+              $message = '增强版同步成功，点击查看本次运行记录。'
+          } else {
+              $title = '一条龙 · 云端同步失败'
+              $message = $env:SYNC_REASON ?? '请点击查看失败日志。'
+          }
           $payload = @{
               device_key = $env:BARK_KEY
               group = '一条龙增强版更新'
-              title = $test ? '一条龙 · 通知测试' : '一条龙 · 云端同步失败'
-              body = $test ? '增强版同步成功，点击查看本次运行记录。' : ($env:SYNC_REASON ?? '请点击查看失败日志。')
+              title = $title
+              body = $message
               url = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
           } | ConvertTo-Json -Compress
           try {
-              $result = Invoke-RestMethod -Uri 'https://api.day.app/push' -Method Post -ContentType 'application/json; charset=utf-8' -Body $payload -TimeoutSec 15 -MaximumRedirection 0
+              $result = Invoke-RestMethod -Uri 'https://api.day.app/push' -Method Post -ContentType 'application/json; charset=utf-8' -Body $payload -TimeoutSec 15 -MaximumRedirection 0 -MaximumRetryCount 2 -RetryIntervalSec 4
               if ($result.code -ne 200) { throw '服务拒绝请求' }
           } catch {
               throw 'Bark 未确认接收，请检查设备密钥和网络。'
           }
           Write-Host 'Bark 已接收通知。'
-          if (!$test -and $env:ISSUE -match '^[0-9]+$') {
+          if ($env:RESULT -eq 'failure' -and $env:ISSUE -match '^[0-9]+$') {
               $endpoint = "repos/$env:GITHUB_REPOSITORY/issues/$env:ISSUE"
               $body = (gh api $endpoint --jq '.body') -join [Environment]::NewLine
               gh api $endpoint --method PATCH -f "body=$body`n`n<!-- enhanced-bark-sent -->" --silent

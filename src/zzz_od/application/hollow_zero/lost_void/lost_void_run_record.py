@@ -1,13 +1,18 @@
-from typing import Optional
-
-from one_dragon.base.operation.application_run_record import AppRunRecord, AppRunRecordPeriod
+from one_dragon.base.operation.application_run_record import (
+    AppRunRecord,
+    AppRunRecordPeriod,
+)
 from one_dragon.utils import os_utils
-from zzz_od.application.hollow_zero.lost_void.lost_void_config import LostVoidConfig, LostVoidTaskEnum
+from zzz_od.application.hollow_zero.lost_void.lost_void_config import (
+    LostVoidConfig,
+    LostVoidScheduleEnum,
+    LostVoidTaskEnum,
+)
 
 
 class LostVoidRunRecord(AppRunRecord):
 
-    def __init__(self, config: LostVoidConfig, instance_idx: Optional[int] = None, game_refresh_hour_offset: int = 0):
+    def __init__(self, config: LostVoidConfig, instance_idx: int | None = None, game_refresh_hour_offset: int = 0):
         AppRunRecord.__init__(
             self,
             'lost_void',
@@ -103,14 +108,28 @@ class LostVoidRunRecord(AppRunRecord):
             return False
 
     @property
+    def is_scheduled_today(self) -> bool:
+        schedule = self.config.weekly_schedule
+        if schedule == LostVoidScheduleEnum.DAILY.value.value:
+            return True
+        weekday = os_utils.get_current_day_of_week(self.game_refresh_hour_offset)
+        if schedule == LostVoidScheduleEnum.WEEKEND.value.value:
+            return weekday in (6, 7)
+        return weekday == schedule
+
+    @property
+    def is_done(self) -> bool:
+        # 一条龙在执行前检查此属性。排期外跳过，避免写入虚假的通关或周目标完成记录。
+        return not self.is_scheduled_today or self.run_status_under_now == self.STATUS_SUCCESS
+
+    @property
     def is_finished_by_day(self) -> bool:
         """
         按天的角度看是否已经完成
         """
         if self.is_finished_by_week:
             return True
-        # 当周未完成的情况下，按照每天上限次数判断当天是否完成
-        return self.daily_run_times >= self.config.daily_plan_times
+        return self.config.use_daily_limit and self.daily_run_times >= self.config.daily_plan_times
 
     @property
     def run_status_under_now(self):
@@ -145,13 +164,8 @@ class LostVoidRunRecord(AppRunRecord):
         elif self.dt != current_dt:  # 上一次运行已经是一天前
             self.reset_record()
             self.daily_run_times = 0
-        else:  # 当天的
-            if self.is_finished_by_week:
-                pass
-            elif self.is_finished_by_day:
-                pass
-            else:
-                self.reset_record()
+        elif not self.is_finished_by_day:
+            self.reset_record()
 
     def reset_for_weekly(self) -> None:
         self.weekly_run_times = 0

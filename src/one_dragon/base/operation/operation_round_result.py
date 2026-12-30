@@ -1,5 +1,8 @@
 from enum import Enum
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from cv2.typing import MatLike
 
 
 class OperationRoundResultEnum(Enum):
@@ -23,6 +26,8 @@ class OperationRoundResult:
         """结果状态 - 每个指令独特"""
         self.data: Any = data
         """返回数据"""
+        self.notify_image: MatLike | None = None
+        """节点通知专用的 RGB 截图。跨画面确认结果时可保留操作前的画面。"""
 
     @property
     def is_success(self) -> bool:

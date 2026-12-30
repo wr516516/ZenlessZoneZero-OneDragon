@@ -7,6 +7,7 @@ from one_dragon.base.geometry.point import Point
 from one_dragon.base.matcher.match_result import MatchResult, MatchResultList
 from one_dragon.base.operation.application import application_const
 from one_dragon.base.operation.operation import Operation
+from one_dragon.base.operation.operation_base import OperationResult
 from one_dragon.base.operation.operation_edge import node_from
 from one_dragon.base.operation.operation_node import operation_node
 from one_dragon.base.operation.operation_notify import NotifyTiming, node_notify
@@ -19,7 +20,10 @@ from zzz_od.application.hollow_zero.lost_void import lost_void_const
 from zzz_od.application.hollow_zero.lost_void.lost_void_challenge_config import (
     LostVoidRegionType,
 )
-from zzz_od.application.hollow_zero.lost_void.lost_void_config import LostVoidConfig
+from zzz_od.application.hollow_zero.lost_void.lost_void_config import (
+    LostVoidConfig,
+    LostVoidTaskEnum,
+)
 from zzz_od.application.hollow_zero.lost_void.lost_void_run_record import (
     LostVoidRunRecord,
 )
@@ -42,6 +46,7 @@ class LostVoidApp(ZApplication):
     STATUS_ENOUGH_TIMES: ClassVar[str] = '完成通关次数'
     STATUS_AGAIN: ClassVar[str] = '继续挑战'
     STATUS_AGAIN_MATRIX: ClassVar[str] = '继续挑战-矩阵行动'
+    STATUS_OUTSIDE_SCHEDULE: ClassVar[str] = '今天不是迷失之地刷取日，已跳过'
 
     def __init__(self, ctx: ZContext,
                  lost_void_debug: bool = False,
@@ -69,6 +74,13 @@ class LostVoidApp(ZApplication):
 
         # debug
         self.lost_void_debug = lost_void_debug
+
+    def execute(self) -> OperationResult:
+        # 手动运行不经过应用组的 is_done 检查，须在启动游戏和发送任务通知前判断。
+        if not self.run_record.is_scheduled_today:
+            log.info(self.STATUS_OUTSIDE_SCHEDULE)
+            return self.op_success(self.STATUS_OUTSIDE_SCHEDULE)
+        return super().execute()
 
     @operation_node(name='初始化加载', is_start_node=True)
     def init_for_lost_void(self) -> OperationRoundResult:
@@ -148,7 +160,7 @@ class LostVoidApp(ZApplication):
 
     @node_from(from_name='前往迷失之地-入口')
     @node_from(from_name='通关后处理')
-    @node_notify(when=NotifyTiming.CURRENT_DONE, send_image=False, detail=True)
+    @node_notify(when=NotifyTiming.CURRENT_FAIL, detail=True)
     @operation_node(name='识别悬赏委托完成进度')
     def check_bounty_commission_before(self) -> OperationRoundResult:
         """
@@ -159,6 +171,10 @@ class LostVoidApp(ZApplication):
 
         :return: 操作结果
         """
+        # 一局可能跨过游戏刷新时间，结算后重新判断能否继续开局。
+        if not self.run_record.is_scheduled_today:
+            return self.round_success(self.STATUS_OUTSIDE_SCHEDULE, wait=0)
+
         if not self.config.is_bounty_commission_mode:
             if self.run_record.is_finished_by_day:
                 return self.round_success(LostVoidApp.STATUS_ENOUGH_TIMES)
@@ -185,6 +201,8 @@ class LostVoidApp(ZApplication):
         # 根据次数判断完成状态
         if target_count == 1:
             # 只有一个 8000,表示 xxxx/8000 (未完成)
+            if self.run_record.is_finished_by_day:
+                return self.round_success(self.STATUS_ENOUGH_TIMES, wait=0)
             if self.config.mission_name == '矩阵行动':
                 return self.round_success(LostVoidApp.STATUS_AGAIN_MATRIX)
             return self.round_success(LostVoidApp.STATUS_AGAIN)
@@ -758,6 +776,7 @@ class LostVoidApp(ZApplication):
         return self.round_by_op_result(op_result)
 
     @node_from(from_name='层间移动', status=LostVoidRunLevel.STATUS_COMPLETE)
+    @node_notify(when=NotifyTiming.CURRENT_SUCCESS, detail=True)
     @operation_node(name='通关后处理')
     def after_complete(self) -> OperationRoundResult:
         result = self._wait_for_lost_void_entry()
@@ -768,7 +787,25 @@ class LostVoidApp(ZApplication):
         if self.use_priority_agent:
             self.run_record.complete_task_force_with_up = True
 
-        return self.round_success()
+        # 周计划次数仅在按次数完成时有效，其他模式只展示本周实际通关数。
+        daily = str(self.run_record.daily_run_times)
+        if self.config.use_daily_limit:
+            daily += f'/{self.config.daily_plan_times}'
+        weekly = str(self.run_record.weekly_run_times)
+        if self.config.extra_task == LostVoidTaskEnum.WEEKLY_PLAN_TIMES.value.value:
+            weekly += f'/{self.config.weekly_plan_times}'
+        result = self.round_success(f'今日通关 {daily} 次，本周通关 {weekly} 次', wait=0)
+        result.notify_image = self.previous_node.data
+        return result
+
+    @node_from(from_name='层间移动', success=False, status=LostVoidRunLevel.STATUS_CHALLENGE_FAILED)
+    @operation_node(name='挑战失败后返回')
+    def back_after_failure(self) -> OperationRoundResult:
+        # 返回主界面方便下一项任务接手，保留本局失败结果，避免再次出战。
+        result = BackToNormalWorld(self.ctx).execute()
+        if not result.success:
+            return self.round_by_op_result(result, wait=0)
+        return self.round_fail(LostVoidRunLevel.STATUS_CHALLENGE_FAILED, wait=0)
 
     def _find_ocr_text_mr(self, ocr_result_map: dict[str, MatchResultList], target_text: str) -> MatchResult | None:
         target = gt(target_text, 'game')
@@ -800,6 +837,7 @@ class LostVoidApp(ZApplication):
         return self.round_by_find_and_click_area(screen_name='迷失之地-入口', area_name='按钮-悬赏委托-全部领取',
                                                  success_wait=1, retry_wait=0.5)
 
+    @node_from(from_name='识别悬赏委托完成进度', status=STATUS_OUTSIDE_SCHEDULE)
     @node_from(from_name='全部领取')
     @node_from(from_name='全部领取', success=False)
     @operation_node(name='完成后返回')

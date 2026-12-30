@@ -63,6 +63,7 @@ from zzz_od.operation.zzz_operation import ZOperation
 class LostVoidRunLevel(ZOperation):
     STATUS_NEXT_LEVEL: ClassVar[str] = '进入下层'
     STATUS_COMPLETE: ClassVar[str] = '通关'
+    STATUS_CHALLENGE_FAILED: ClassVar[str] = '挑战失败'
     STATUS_AGENT_DEAD: ClassVar[str] = '代理人阵亡'
 
     IT_BATTLE: ClassVar[str] = 'xxxx-战斗'
@@ -100,7 +101,7 @@ class LostVoidRunLevel(ZOperation):
 
         @param ctx: 游戏上下文对象，包含各种配置和状态信息
         @param region_type: 当前区域类型，决定初始处理逻辑
-        @return: 成功时返回下一个可能的区域类型作为data
+        @return: 进入下层时携带区域类型，通关时携带点击完成前的 RGB 结算截图。
         """
         ZOperation.__init__(
             self,
@@ -131,6 +132,7 @@ class LostVoidRunLevel(ZOperation):
         self.talk_opt_idx = 0  # 交互选择的选项
         self.reward_eval_found: bool = False  # 挑战结果中可以识别到业绩点
         self.reward_dn_found: bool = False  # 挑战结果中可以识别到丁尼
+        self._settlement_image: MatLike | None = None  # 点击完成前的 RGB 结算画面
         self.click_challenge_confirm: bool = False  # 点击了挑战确认
         self.boss_pre_battle: bool = self.region_type == LostVoidRegionType.BOSS  # 终结之役正式开战前的交互阶段
 
@@ -517,7 +519,6 @@ class LostVoidRunLevel(ZOperation):
         return self.round_success(status='非战斗区域')
 
     @node_from(from_name='非战斗画面识别', status=LostVoidDetector.CLASS_ENTRY)
-    @node_notify(when=NotifyTiming.CURRENT_DONE, detail=True)
     @operation_node(name='下层入口处理')
     def on_entry(self) -> OperationRoundResult:
         return self.round_success()
@@ -1206,7 +1207,7 @@ class LostVoidRunLevel(ZOperation):
                     self.not_in_battle_times = 0
 
                     if screen_name == '迷失之地-战斗失败':
-                        return self.round_success(screen_name)
+                        return self.round_fail(screen_name, wait=0)
                     else:
                         self.interact_target = LostVoidInteractTarget(name='战斗后', icon='战斗后', after_battle=True)
                         log.info('识别正在交互')
@@ -1228,6 +1229,7 @@ class LostVoidRunLevel(ZOperation):
             return result
 
     @node_from(from_name='交互后处理', status='挑战结果-完成')
+    @node_notify(when=NotifyTiming.CURRENT_FAIL, detail=True)
     @operation_node(name='挑战结果处理完成')
     def handle_challenge_result_finish(self) -> OperationRoundResult:
         # 由于有动画效果 这里需要识别很多轮 只要有一轮识别到就算有
@@ -1240,7 +1242,10 @@ class LostVoidRunLevel(ZOperation):
 
         result = self.round_by_find_and_click_area(screen=self.last_screenshot, screen_name='迷失之地-挑战结果', area_name='按钮-完成',
                                                    until_not_find_all=[('迷失之地-挑战结果', '按钮-完成')],
-                                                   success_wait=1, retry_wait=1)
+                                                   pre_delay=0.3, success_wait=1, retry_wait=1)
+        # 首次点中时仍是结算画面，下一轮验证按钮消失时已切到过场。
+        if self.node_clicked and self._settlement_image is None:
+            self._settlement_image = self.last_screenshot.copy()
         if result.is_success:
             if self.reward_eval_found:
                 # 有业绩点 说明两个都没达成
@@ -1254,7 +1259,7 @@ class LostVoidRunLevel(ZOperation):
                 if self.ctx.env_config.is_debug:
                     self.save_screenshot(prefix='period_reward_complete')
 
-            return self.round_success(LostVoidRunLevel.STATUS_COMPLETE, data=LostVoidRegionType.FRIENDLY_TALK.value.value)
+            return self.round_success(self.STATUS_COMPLETE, data=self._settlement_image, wait=0)
         else:
             return result
 
@@ -1322,7 +1327,7 @@ class LostVoidRunLevel(ZOperation):
         op = ExitInBattle(self.ctx, '迷失之地-挑战结果', '按钮-完成')
         return self.round_by_op_result(op.execute())
 
-    @node_from(from_name='战斗中', status='迷失之地-战斗失败')
+    @node_from(from_name='战斗中', success=False, status='迷失之地-战斗失败')
     @node_notify(when=NotifyTiming.PREVIOUS_DONE, detail=True)
     @operation_node(name='处理战斗失败')
     def handle_battle_fail(self) -> OperationRoundResult:
@@ -1339,7 +1344,8 @@ class LostVoidRunLevel(ZOperation):
                                                    success_wait=1, retry_wait=1)
 
         if result.is_success:
-            return self.round_success(LostVoidRunLevel.STATUS_COMPLETE, data=LostVoidRegionType.ENTRY.value.value)
+            # 撤退和重试耗尽共用退出按钮，退出成功仍须向应用报告挑战失败。
+            return self.round_fail(self.STATUS_CHALLENGE_FAILED, wait=0)
         else:
             return result
 

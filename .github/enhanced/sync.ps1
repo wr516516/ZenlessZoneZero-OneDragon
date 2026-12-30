@@ -94,9 +94,7 @@ function Get-Mods {
             $branch -cnotmatch '\Amods/[a-z0-9][a-z0-9_-]*\z' -or $seen.ContainsKey($branch)) {
             throw '定制分支须使用 mods/名称 格式，名称限小写字母、数字、短横线和下划线，且不能重复。'
         }
-        if ($mod.sha -isnot [string] -or $mod.sha -cnotmatch '\A[0-9a-f]{40}\z') {
-            throw "$branch 必须指定完整的 40 位小写提交号。"
-        }
+        if ($mod.PSObject.Properties['sha']) { throw "$branch 自动跟随最新提交，请移除 sha 字段。" }
         $seen[$branch] = $true
         $mod
     }
@@ -104,14 +102,10 @@ function Get-Mods {
 
 function Merge-Mod([string]$Base, [object]$Mod) {
     $branch = $Mod.branch
-    $pin = $Mod.sha
     Set-Stage "检查本 Fork 的 $branch 版本"
     git -C $root fetch --no-tags "https://github.com/$fork.git" "refs/heads/$branch"
     $tip = git -C $root rev-parse 'FETCH_HEAD^{commit}'
-    if ((git -C $root merge-base $pin $tip) -ne $pin) {
-        throw "指定版本 $pin 不在本 Fork 的 $branch 分支历史中。"
-    }
-    Merge-Enhancement $Base $pin "定制分支 $branch"
+    Merge-Enhancement $Base $tip "定制分支 $branch"
 }
 
 function Merge-Enhancement([string]$Base, [string]$Head, [string]$Label) {

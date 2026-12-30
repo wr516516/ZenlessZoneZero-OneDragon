@@ -2,7 +2,13 @@
 
 ## 1. 日常使用
 
-日常使用 `enhanced` 分支，不要直接向它提交。每次重建先同步官方主线，再依次合入 [prs.json](prs.json) 中的 PR 和 [lost-void.sha](lost-void.sha) 指定的迷失之地版本。在 Fork 的 `main` 分支修改这两项中的任一项都会触发重建。另有北京时间每天 04:23 的计划任务。也可以在[同步工作流](https://github.com/wr516516/ZenlessZoneZero-OneDragon/actions/workflows/fork-enhanced.yml)选择 `main` 手动运行。
+桌面「更新并启动」从本 Fork 下载已发布的 `enhanced`。云端每天北京时间 04:23 计划重建一次，依次执行以下步骤。
+
+1. 从原项目同步代码到本 Fork 的 `main`，保留同步配置。
+2. 按 [prs.json](prs.json) 的顺序合入挑选的 PR，再按 [mods.json](mods.json) 的顺序合入本 Fork 的个人改动。
+3. 全部合入成功且内容有变化时，发布新的 `enhanced`。请勿直接向该分支提交，手工提交会触发发布保护。
+
+日常更新无需改清单。在本 Fork 的 `main` 上修改任一清单都会触发重建。也可以在[同步工作流](https://github.com/wr516516/ZenlessZoneZero-OneDragon/actions/workflows/fork-enhanced.yml)选择 `main` 手动运行。
 
 ## 2. 选择 PR
 
@@ -17,13 +23,22 @@
 
 - 对象锁定审核过的 PR 最新提交；如果作者更新了提交，先停下并通知，复核后再换成新的完整 SHA。
 - 纯数字会持续跟随该 PR 的最新代码，**只用于信任的 PR**。执行增强版之前请审查变化。
-- 删除对应条目即可撤掉该 PR。空数组 `[]` 会跳过全部 PR，仍合入迷失之地定制。官方已合并到 `main` 的 PR 会跳过，关闭但未合并的 PR 仍可使用。
+- 删除对应条目即可撤掉该 PR。空数组 `[]` 会跳过全部 PR，仍合入个人改动。官方已合并到 `main` 的 PR 会跳过，关闭但未合并的 PR 仍可使用。
 
-## 3. 维护迷失之地
+## 3. 维护个人改动
 
-[mods/lost-void](https://github.com/wr516516/ZenlessZoneZero-OneDragon/tree/mods/lost-void) 保存刷取计划、结算截图、进度通知和失败判定的源码。保留该分支及其历史。需要更新或处理冲突时，先在该分支整合主线变化并验证，再推送到本 Fork。最后在 Fork 的 `main` 分支将 [lost-void.sha](lost-void.sha) 改为验证过的完整 40 位小写提交号。仅推送定制分支不会切换生效版本。
+| 源码分支 | 用途 |
+| --- | --- |
+| [mods/lost-void](https://github.com/wr516516/ZenlessZoneZero-OneDragon/tree/mods/lost-void) | 迷失之地刷取计划、结算截图、进度通知和失败判定 |
+| [mods/call-for-support](https://github.com/wr516516/ZenlessZoneZero-OneDragon/tree/mods/call-for-support) | 支援事件多次识别队伍失败时放弃支援，拒绝选项匹配失败时尝试点击最下方文字 |
 
-工作流检查指定提交仍在定制分支的历史中，禁止定制修改 `.github`。版本不可用或合并冲突时停止发布并告警，保留上一次成功的 `enhanced`。
+每次重建都使用清单中各分支的最新提交。修改已有功能时，验证后推送到对应分支即可，无需修改清单。推送到 `mods/*` 会自动调用 `main` 上的同步工作流。未准备发布的代码请放在其他分支。
+
+新增功能时从本 Fork 的 `main` 创建 `mods/名称` 分支，保留其中的推送工作流。验证并推送后，在 `main` 的 [mods.json](mods.json) 登记一次分支名即可。未登记的分支不会合入。
+
+保留清单中各分支及其历史。需要撤掉某项定制时，从清单删除对应条目。空数组 `[]` 会跳过全部个人改动。
+
+工作流记录实际合入的提交号，禁止定制修改 `.github`。分支不可用或合并冲突时停止发布并告警，保留上一次成功的 `enhanced`。
 
 ## 4. 更新和冲突
 

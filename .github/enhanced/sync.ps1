@@ -83,16 +83,29 @@ function Merge-Selection([string]$Base, [object]$Entry) {
     Merge-Enhancement $Base $head "官方 PR #$number"
 }
 
-function Merge-LostVoid([string]$Base) {
-    Set-Stage '检查迷失之地定制版本'
-    $pin = (Get-Content -LiteralPath "$PSScriptRoot/lost-void.sha" -Raw -Encoding ascii).Trim()
-    if ($pin -cnotmatch '^[0-9a-f]{40}$') { throw '迷失之地版本必须是完整的 40 位小写提交号。' }
-    git -C $root fetch --no-tags "https://github.com/$fork.git" 'refs/heads/mods/lost-void'
-    $tip = git -C $root rev-parse 'FETCH_HEAD^{commit}'
-    if ((git -C $root merge-base $pin $tip) -ne $pin) {
-        throw "迷失之地版本 $pin 不在本 Fork 的 mods/lost-void 分支历史中。"
+function Get-Mods {
+    $source = Get-Content -Raw -Encoding utf8 -LiteralPath "$PSScriptRoot/mods.json"
+    $mods = ConvertFrom-Json -InputObject $source -NoEnumerate
+    if ($mods -isnot [array]) { throw 'mods.json 必须是 JSON 数组。' }
+    $seen = @{}
+    foreach ($mod in $mods) {
+        $branch = $mod.branch
+        if ($mod -isnot [pscustomobject] -or $branch -isnot [string] -or
+            $branch -cnotmatch '\Amods/[a-z0-9][a-z0-9_-]*\z' -or $seen.ContainsKey($branch)) {
+            throw '定制分支须使用 mods/名称 格式，名称限小写字母、数字、短横线和下划线，且不能重复。'
+        }
+        if ($mod.PSObject.Properties['sha']) { throw "$branch 自动跟随最新提交，请移除 sha 字段。" }
+        $seen[$branch] = $true
+        $mod
     }
-    Merge-Enhancement $Base $pin '迷失之地定制'
+}
+
+function Merge-Mod([string]$Base, [object]$Mod) {
+    $branch = $Mod.branch
+    Set-Stage "检查本 Fork 的 $branch 版本"
+    git -C $root fetch --no-tags "https://github.com/$fork.git" "refs/heads/$branch"
+    $tip = git -C $root rev-parse 'FETCH_HEAD^{commit}'
+    Merge-Enhancement $Base $tip "定制分支 $branch"
 }
 
 function Merge-Enhancement([string]$Base, [string]$Head, [string]$Label) {
@@ -120,6 +133,7 @@ if ($Publish) {
 }
 Set-Stage '检查配置并同步官方 main'
 $selection = @(Get-Selection)
+$mods = @(Get-Mods)
 $current = git -C $root rev-parse HEAD
 $official = Get-UpstreamCommit 'refs/heads/main'
 $main = Get-MainCommit $current $official
@@ -131,7 +145,9 @@ $candidate = $main
 foreach ($entry in $selection) {
     $candidate = Merge-Selection $candidate $entry
 }
-$candidate = Merge-LostVoid $candidate
+foreach ($mod in $mods) {
+    $candidate = Merge-Mod $candidate $mod
+}
 $tree = git -C $root rev-parse "${candidate}^{tree}"
 Set-Stage "核对增强版内容：$tree"
 git -C $root diff --stat $main $tree

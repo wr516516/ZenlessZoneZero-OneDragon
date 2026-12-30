@@ -80,19 +80,35 @@ function Merge-Selection([string]$Base, [object]$Entry) {
         Set-Stage "PR #$number 的提交已变化，请复核后更新配置。"
         throw "实际提交：$head"
     }
-    Set-Stage "合入 PR #$number ($head)"
+    Merge-Enhancement $Base $head "官方 PR #$number"
+}
+
+function Merge-LostVoid([string]$Base) {
+    Set-Stage '检查迷失之地定制版本'
+    $pin = (Get-Content -LiteralPath "$PSScriptRoot/lost-void.sha" -Raw -Encoding ascii).Trim()
+    if ($pin -cnotmatch '^[0-9a-f]{40}$') { throw '迷失之地版本必须是完整的 40 位小写提交号。' }
+    git -C $root fetch --no-tags "https://github.com/$fork.git" 'refs/heads/mods/lost-void'
+    $tip = git -C $root rev-parse 'FETCH_HEAD^{commit}'
+    if ((git -C $root merge-base $pin $tip) -ne $pin) {
+        throw "迷失之地版本 $pin 不在本 Fork 的 mods/lost-void 分支历史中。"
+    }
+    Merge-Enhancement $Base $pin '迷失之地定制'
+}
+
+function Merge-Enhancement([string]$Base, [string]$Head, [string]$Label) {
+    Set-Stage "合入 $Label ($Head)"
     $PSNativeCommandUseErrorActionPreference = $false
-    $result = @(git -C $root merge-tree --write-tree $Base $head)
+    $result = @(git -C $root merge-tree --write-tree $Base $Head)
     $status = $LASTEXITCODE
     $PSNativeCommandUseErrorActionPreference = $true
     if ($status -ne 0) {
-        Set-Stage "PR #$number 合入失败，请检查冲突；未发布本次增强版。"
+        Set-Stage "$Label 合入失败，请检查冲突。本次增强版未发布。"
         throw ($result -join "`n")
     }
     $tree = $result[0]
     $blocked = git -C $root diff --name-only $Base $tree -- .github
-    if ($blocked) { throw "不允许通过 PR 更改 .github：$blocked" }
-    git -C $root @bot commit-tree $tree -p $Base -p $head -m "ci(fork): 应用官方 PR #$number"
+    if ($blocked) { throw "不允许通过 $Label 更改 .github：$blocked" }
+    git -C $root @bot commit-tree $tree -p $Base -p $Head -m "ci(fork): 应用$Label"
 }
 
 if ($Publish) {
@@ -115,6 +131,7 @@ $candidate = $main
 foreach ($entry in $selection) {
     $candidate = Merge-Selection $candidate $entry
 }
+$candidate = Merge-LostVoid $candidate
 $tree = git -C $root rev-parse "${candidate}^{tree}"
 Set-Stage "核对增强版内容：$tree"
 git -C $root diff --stat $main $tree

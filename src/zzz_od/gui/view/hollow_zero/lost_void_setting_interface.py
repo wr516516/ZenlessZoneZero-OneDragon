@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 from qfluentwidgets import FluentIcon, PushSettingCard
 
 from one_dragon.base.config.config_item import ConfigItem
+from one_dragon.utils import os_utils
 from one_dragon.utils.log_utils import log
 from one_dragon_qt.services.app_setting.app_setting_provider import GroupIdMixin
 from one_dragon_qt.utils.config_utils import get_prop_adapter
@@ -22,6 +23,7 @@ from zzz_od.application.hollow_zero.lost_void.lost_void_challenge_config import 
 )
 from zzz_od.application.hollow_zero.lost_void.lost_void_config import (
     LostVoidConfig,
+    LostVoidScheduleEnum,
     LostVoidTaskEnum,
 )
 from zzz_od.application.hollow_zero.lost_void.lost_void_run_record import (
@@ -83,8 +85,10 @@ class LostVoidSettingInterface(VerticalScrollInterface, GroupIdMixin):
 
         self.weekly_plan_times_opt = SpinBoxSettingCard(
             icon=FluentIcon.CALENDAR,  # 选择与时间相关的图标
-            title='每周进入次数',
+            title='每周通关目标',
+            content='本周累计通关次数，失败不计入',
         )
+        self.weekly_plan_times_opt.value_changed.connect(self._update_run_record_display)
         self.weekly_plan_times_opt.setVisible(False)
         left_layout.addWidget(self.weekly_plan_times_opt)
 
@@ -112,10 +116,20 @@ class LostVoidSettingInterface(VerticalScrollInterface, GroupIdMixin):
         )
         right_layout.addWidget(self.challenge_config_opt)
 
+        self.weekly_schedule_opt = ComboBoxSettingCard(
+            icon=FluentIcon.CALENDAR,
+            title='每周刷取日',
+            content='只在选定当天刷到周目标，不设每日上限',
+            options_enum=LostVoidScheduleEnum,
+            tooltip='按游戏每日刷新时间换日。一条龙和手动运行均遵守此设置。',
+        )
+        self.weekly_schedule_opt.value_changed.connect(self._update_run_record_display)
+        right_layout.addWidget(self.weekly_schedule_opt)
+
         self.daily_plan_times_opt = SpinBoxSettingCard(
             icon=FluentIcon.CALENDAR,
-            title='每天进入次数',
-            content='分摊到每天运行',
+            title='每日通关上限',
+            content='当天达到上限后暂停，下一次刷取日继续',
         )
         right_layout.addWidget(self.daily_plan_times_opt)
 
@@ -143,6 +157,7 @@ class LostVoidSettingInterface(VerticalScrollInterface, GroupIdMixin):
         self.challenge_config_opt.init_with_adapter(get_prop_adapter(self.config, 'challenge_config'))
 
         self.mission_opt.init_with_adapter(get_prop_adapter(self.config, 'mission_name'))
+        self.weekly_schedule_opt.init_with_adapter(get_prop_adapter(self.config, 'weekly_schedule'))
         self._update_run_record_display()
 
         self.daily_plan_times_opt.init_with_adapter(get_prop_adapter(self.config, 'daily_plan_times'))
@@ -150,15 +165,18 @@ class LostVoidSettingInterface(VerticalScrollInterface, GroupIdMixin):
         self.weekly_plan_times_opt.init_with_adapter(get_prop_adapter(self.config, 'weekly_plan_times'))
 
     def _update_run_record_display(self) -> None:
-        if self.run_record.bounty_commission_complete:
-            content = '已完成悬赏委托 如错误可重置'
-        elif self.run_record.period_reward_complete:
-            content = '已完成刷取周期奖励 如错误可重置'
-        elif self.run_record.eval_point_complete:
-            content = '已完成刷取业绩 如错误可重置'
-        else:
-            content = f'通关次数 本日: {self.run_record.daily_run_times}, 本周: {self.run_record.weekly_run_times}'
+        record = self.run_record
+        today = record.get_current_dt()
+        same_week = os_utils.get_sunday_dt(record.dt) == os_utils.get_sunday_dt(today)
+        daily = record.daily_run_times if record.dt == today else 0
+        weekly = record.weekly_run_times if same_week else 0
+        content = f'今日通关 {daily} 次，本周通关 {weekly} 次'
+        if same_week and record.is_finished_by_week:
+            content = f'周目标已完成 · {content}'
+        elif not record.is_scheduled_today:
+            content = f'今天不刷取 · {content}'
         self.run_record_opt.setContent(content)
+        self.daily_plan_times_opt.setVisible(self.config.use_daily_limit)
         self.weekly_plan_times_opt.setVisible(self.config.extra_task == LostVoidTaskEnum.WEEKLY_PLAN_TIMES.value.value)
 
     def _update_mission_options(self) -> None:

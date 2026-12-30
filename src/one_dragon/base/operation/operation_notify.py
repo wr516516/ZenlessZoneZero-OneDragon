@@ -191,7 +191,7 @@ def node_notify(
         detail: 是否显示详细信息（节点名和状态）
 
     自动行为：
-        - 截图使用节点执行时的 last_screenshot
+        - 优先使用本轮结果的 notify_image，否则使用节点执行时的 last_screenshot
         - PREVIOUS_DONE 通知在上一节点的结束阶段发送
         - 其他通知在当前节点的结束阶段发送
         - 可多次装饰同一函数以实现多种时机通知
@@ -382,7 +382,9 @@ def send_node_notify(
     message = _build_node_message(
         operation, round_result, current_node, app_name, detail, custom_message
     )
-    image = operation.last_screenshot if send_image else None
+    image = round_result.notify_image if round_result.notify_image is not None else operation.last_screenshot
+    if not send_image:
+        image = None
 
     # 收集到通知池
     pool.add(content=message, image=image)

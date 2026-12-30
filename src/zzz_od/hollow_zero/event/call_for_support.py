@@ -65,6 +65,10 @@ class CallForSupport(ZOperation):
         agent_list = self.ctx.withered_domain.check_agent_list(self.last_screenshot)
 
         if agent_list is None:
+            if self.node_retry_times >= 2:
+                # 多次重试仍无法识别 放弃本次支援 避免事件无限重试导致卡死
+                log.warning('多次无法识别当前角色列表 放弃本次支援')
+                return self.round_success(CallForSupport.STATUS_NO_NEED)
             return self.round_retry('无法识别当前角色列表', wait=1)
 
         self.new_agent = self._get_support_agent(self.last_screenshot)
@@ -254,6 +258,17 @@ class CallForSupport(ZOperation):
             if str_utils.find_by_lcs(results[0], ocr_result, percent=opt.lcs_percent):
                 click = self.ctx.controller.click(mrl.max.center + area.left_top)
                 return self.round_success(wait=1)
+
+        # 兜底：没有匹配到已知的拒绝选项时 直接点击最下方的选项文本
+        # 拒绝界面最下方一般就是不需要支援的选项 避免事件无限重试卡死
+        bottom_opt = None
+        for _, mrl in ocr_result_map.items():
+            if bottom_opt is None or mrl.max.center.y > bottom_opt.center.y:
+                bottom_opt = mrl.max
+        if bottom_opt is not None:
+            log.warning('未匹配到已知的拒绝选项 点击最下方选项')
+            self.ctx.controller.click(bottom_opt.center + area.left_top)
+            return self.round_success(wait=1)
 
         return self.round_retry('未配置对应的代理人选项', wait=1)
 

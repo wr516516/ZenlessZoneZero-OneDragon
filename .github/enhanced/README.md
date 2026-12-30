@@ -2,7 +2,13 @@
 
 ## 1. 日常使用
 
-使用 `enhanced` 分支。配置只改 Fork 的 `main` 分支上的 [prs.json](https://github.com/wr516516/ZenlessZoneZero-OneDragon/edit/main/.github/enhanced/prs.json)，不要直接向 `enhanced` 提交。修改配置后自动运行；另有北京时间每天 04:23 的计划任务。也可以在[同步工作流](https://github.com/wr516516/ZenlessZoneZero-OneDragon/actions/workflows/fork-enhanced.yml)选择 `main` 手动运行。
+桌面「更新并启动」从本 Fork 下载已发布的 `enhanced`。云端每天北京时间 04:23 计划重建一次，依次执行以下步骤。
+
+1. 从原项目同步代码到本 Fork 的 `main`，保留同步配置。
+2. 按 [prs.json](prs.json) 的顺序合入挑选的 PR，再按 [mods.json](mods.json) 的顺序合入本 Fork 的个人改动。
+3. 全部合入成功且内容有变化时，发布新的 `enhanced`。请勿直接向该分支提交，手工提交会触发发布保护。
+
+日常更新无需改清单。在本 Fork 的 `main` 上修改任一清单都会触发重建。也可以在[同步工作流](https://github.com/wr516516/ZenlessZoneZero-OneDragon/actions/workflows/fork-enhanced.yml)选择 `main` 手动运行。
 
 ## 2. 选择 PR
 
@@ -17,15 +23,30 @@
 
 - 对象锁定审核过的 PR 最新提交；如果作者更新了提交，先停下并通知，复核后再换成新的完整 SHA。
 - 纯数字会持续跟随该 PR 的最新代码，**只用于信任的 PR**。执行增强版之前请审查变化。
-- 删除对应条目即可撤掉补丁；空数组 `[]` 表示只保留主线。官方已合并到 `main` 的 PR 会跳过，关闭但未合并的 PR 仍可使用。
+- 删除对应条目即可撤掉该 PR。空数组 `[]` 会跳过全部 PR，仍合入个人改动。官方已合并到 `main` 的 PR 会跳过，关闭但未合并的 PR 仍可使用。
 
-## 3. 更新和冲突
+## 3. 维护个人改动
+
+| 源码分支 | 用途 |
+| --- | --- |
+| [mods/lost-void](https://github.com/wr516516/ZenlessZoneZero-OneDragon/tree/mods/lost-void) | 迷失之地刷取计划、结算截图、进度通知和失败判定 |
+| [mods/call-for-support](https://github.com/wr516516/ZenlessZoneZero-OneDragon/tree/mods/call-for-support) | 支援事件多次识别队伍失败时放弃支援，拒绝选项匹配失败时尝试点击最下方文字 |
+
+每次重建都使用清单中各分支的最新提交。修改已有功能时，验证后推送到对应分支即可，无需修改清单。推送到 `mods/*` 会自动调用 `main` 上的同步工作流。未准备发布的代码请放在其他分支。
+
+新增功能时从本 Fork 的 `main` 创建 `mods/名称` 分支，保留其中的推送工作流。验证并推送后，在 `main` 的 [mods.json](mods.json) 登记一次分支名即可。未登记的分支不会合入。
+
+保留清单中各分支及其历史。需要撤掉某项定制时，从清单删除对应条目。空数组 `[]` 会跳过全部个人改动。
+
+工作流记录实际合入的提交号，禁止定制修改 `.github`。分支不可用或合并冲突时停止发布并告警，保留上一次成功的 `enhanced`。
+
+## 4. 更新和冲突
 
 `main` 同步官方代码，保留 Fork 的 `.github/enhanced` 和 `.github/workflows`，不自动引入新的上游工作流。其他手工改动可能阻止主线同步。`enhanced` 每次从本轮主线按顺序重新计算文件内容，保留历史，不强推。工作流只合并 Git 对象，不运行 PR 代码；禁止通过 PR 改动 `.github`。合入成功不等于游戏实测通过。
 
 主线同步与增强版发布分开进行。合入失败时 `enhanced` 保持上次成功版本，`main` 可能已更新。工作流在本 Fork 创建一个告警 Issue 并通知仓库所有者，同一故障持续期间不重复建单。查看最新失败运行的合入步骤，定位 PR 和文件；先移除有冲突的条目和依赖它的条目，或等待修复后重新运行。恢复成功会关闭告警。请保持 Fork 的 Issues 和本工作流开启，邮件由 GitHub 个人通知设置决定。
 
-## 4. Bark 提醒
+## 5. Bark 提醒
 
 在本 Fork 的 Actions Secrets 中将 `ENHANCED_BARK_KEY` 设为 Bark 官方服务的设备密钥。密钥不写入代码或 PR 配置。云端同步失败后，推送到「一条龙增强版更新」分组，点击可查看本次运行。服务确认接收后会在告警 Issue 中记录隐藏标记，告警关闭前不再重复发送。若推送失败，下次同步仍有故障时重试。手动运行时可勾选测试选项，成功后发送一次测试通知。
 

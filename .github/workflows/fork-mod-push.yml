@@ -1,0 +1,18 @@
+name: 定制分支推送后重建增强版
+
+on:
+  push:
+    branches: ['mods/*']
+
+permissions:
+  actions: write
+
+jobs:
+  rebuild:
+    if: github.repository == 'wr516516/ZenlessZoneZero-OneDragon' && !github.event.deleted
+    runs-on: ubuntu-latest
+    steps:
+      - name: 调用主线的增强版同步流程
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run fork-enhanced.yml --repo "$GITHUB_REPOSITORY" --ref main

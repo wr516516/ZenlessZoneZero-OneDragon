@@ -80,19 +80,48 @@ function Merge-Selection([string]$Base, [object]$Entry) {
         Set-Stage "PR #$number 的提交已变化，请复核后更新配置。"
         throw "实际提交：$head"
     }
-    Set-Stage "合入 PR #$number ($head)"
+    Merge-Enhancement $Base $head "官方 PR #$number"
+}
+
+function Get-Mods {
+    $source = Get-Content -Raw -Encoding utf8 -LiteralPath "$PSScriptRoot/mods.json"
+    $mods = ConvertFrom-Json -InputObject $source -NoEnumerate
+    if ($mods -isnot [array]) { throw 'mods.json 必须是 JSON 数组。' }
+    $seen = @{}
+    foreach ($mod in $mods) {
+        $branch = $mod.branch
+        if ($mod -isnot [pscustomobject] -or $branch -isnot [string] -or
+            $branch -cnotmatch '\Amods/[a-z0-9][a-z0-9_-]*\z' -or $seen.ContainsKey($branch)) {
+            throw '定制分支须使用 mods/名称 格式，名称限小写字母、数字、短横线和下划线，且不能重复。'
+        }
+        if ($mod.PSObject.Properties['sha']) { throw "$branch 自动跟随最新提交，请移除 sha 字段。" }
+        $seen[$branch] = $true
+        $mod
+    }
+}
+
+function Merge-Mod([string]$Base, [object]$Mod) {
+    $branch = $Mod.branch
+    Set-Stage "检查本 Fork 的 $branch 版本"
+    git -C $root fetch --no-tags "https://github.com/$fork.git" "refs/heads/$branch"
+    $tip = git -C $root rev-parse 'FETCH_HEAD^{commit}'
+    Merge-Enhancement $Base $tip "定制分支 $branch"
+}
+
+function Merge-Enhancement([string]$Base, [string]$Head, [string]$Label) {
+    Set-Stage "合入 $Label ($Head)"
     $PSNativeCommandUseErrorActionPreference = $false
-    $result = @(git -C $root merge-tree --write-tree $Base $head)
+    $result = @(git -C $root merge-tree --write-tree $Base $Head)
     $status = $LASTEXITCODE
     $PSNativeCommandUseErrorActionPreference = $true
     if ($status -ne 0) {
-        Set-Stage "PR #$number 合入失败，请检查冲突；未发布本次增强版。"
+        Set-Stage "$Label 合入失败，请检查冲突。本次增强版未发布。"
         throw ($result -join "`n")
     }
     $tree = $result[0]
     $blocked = git -C $root diff --name-only $Base $tree -- .github
-    if ($blocked) { throw "不允许通过 PR 更改 .github：$blocked" }
-    git -C $root @bot commit-tree $tree -p $Base -p $head -m "ci(fork): 应用官方 PR #$number"
+    if ($blocked) { throw "不允许通过 $Label 更改 .github：$blocked" }
+    git -C $root @bot commit-tree $tree -p $Base -p $Head -m "ci(fork): 应用$Label"
 }
 
 if ($Publish) {
@@ -104,6 +133,7 @@ if ($Publish) {
 }
 Set-Stage '检查配置并同步官方 main'
 $selection = @(Get-Selection)
+$mods = @(Get-Mods)
 $current = git -C $root rev-parse HEAD
 $official = Get-UpstreamCommit 'refs/heads/main'
 $main = Get-MainCommit $current $official
@@ -114,6 +144,9 @@ Set-Stage "官方版本：$official"
 $candidate = $main
 foreach ($entry in $selection) {
     $candidate = Merge-Selection $candidate $entry
+}
+foreach ($mod in $mods) {
+    $candidate = Merge-Mod $candidate $mod
 }
 $tree = git -C $root rev-parse "${candidate}^{tree}"
 Set-Stage "核对增强版内容：$tree"

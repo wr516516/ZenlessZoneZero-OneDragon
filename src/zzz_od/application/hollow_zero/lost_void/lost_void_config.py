@@ -89,6 +89,14 @@ class LostVoidConfig(ApplicationConfig):
         self.update('mission_name', new_value)
 
     @property
+    def auto_select_ether_activity(self) -> bool:
+        return self.get('auto_select_ether_activity', False) is True
+
+    @auto_select_ether_activity.setter
+    def auto_select_ether_activity(self, value: bool) -> None:
+        self.update('auto_select_ether_activity', value)
+
+    @property
     def challenge_config(self) -> str:
         return self.get('challenge_config', '默认-成就模式')
 

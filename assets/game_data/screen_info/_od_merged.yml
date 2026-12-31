@@ -3634,6 +3634,34 @@
     lcs_percent: 0.5
     goto_list:
     - 迷失之地-矩阵行动-编队选择
+  - area_name: 按钮-以太活性
+    area_type: none
+    pc_rect:
+    - 1756
+    - 830
+    - 1815
+    - 888
+  - area_name: 区域-以太活性列表
+    area_type: none
+    pc_rect:
+    - 990
+    - 338
+    - 1806
+    - 797
+  - area_name: 区域-以太活性勾选
+    area_type: none
+    pc_rect:
+    - 1670
+    - 338
+    - 1806
+    - 797
+  - area_name: 区域-以太活性下箭头
+    area_type: none
+    pc_rect:
+    - 1372
+    - 790
+    - 1425
+    - 814
 - screen_id: lost_void_entry_periodic
   screen_name: 迷失之地-入口-周期
   app_id: lost_void

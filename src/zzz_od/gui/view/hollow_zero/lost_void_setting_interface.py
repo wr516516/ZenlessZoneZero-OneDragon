@@ -15,6 +15,7 @@ from one_dragon_qt.widgets.setting_card.combo_box_setting_card import (
 )
 from one_dragon_qt.widgets.setting_card.help_card import HelpCard
 from one_dragon_qt.widgets.setting_card.spin_box_setting_card import SpinBoxSettingCard
+from one_dragon_qt.widgets.setting_card.switch_setting_card import SwitchSettingCard
 from one_dragon_qt.widgets.vertical_scroll_interface import VerticalScrollInterface
 from zzz_od.application.hollow_zero.lost_void import lost_void_const
 from zzz_od.application.hollow_zero.lost_void.lost_void_challenge_config import (
@@ -74,6 +75,15 @@ class LostVoidSettingInterface(VerticalScrollInterface, GroupIdMixin):
             content='选择副本',
         )
         left_layout.addWidget(self.mission_opt)
+
+        self.ether_activity_opt = SwitchSettingCard(
+            icon=FluentIcon.GAME,
+            title='自动选满以太活性',
+            content='勾选所有已解锁词条，会提高挑战难度',
+        )
+        self.ether_activity_opt.hide()
+        left_layout.addWidget(self.ether_activity_opt)
+        self.mission_opt.value_changed.connect(self._update_ether_activity_visibility)
 
         self.task_type_opt = ComboBoxSettingCard(
             icon=FluentIcon.CALENDAR,  # 选择与时间相关的图标
@@ -157,12 +167,17 @@ class LostVoidSettingInterface(VerticalScrollInterface, GroupIdMixin):
         self.challenge_config_opt.init_with_adapter(get_prop_adapter(self.config, 'challenge_config'))
 
         self.mission_opt.init_with_adapter(get_prop_adapter(self.config, 'mission_name'))
+        self.ether_activity_opt.init_with_adapter(get_prop_adapter(self.config, 'auto_select_ether_activity'))
+        self._update_ether_activity_visibility()
         self.weekly_schedule_opt.init_with_adapter(get_prop_adapter(self.config, 'weekly_schedule'))
         self._update_run_record_display()
 
         self.daily_plan_times_opt.init_with_adapter(get_prop_adapter(self.config, 'daily_plan_times'))
         self.task_type_opt.init_with_adapter(get_prop_adapter(self.config, 'extra_task'))
         self.weekly_plan_times_opt.init_with_adapter(get_prop_adapter(self.config, 'weekly_plan_times'))
+
+    def _update_ether_activity_visibility(self) -> None:
+        self.ether_activity_opt.setVisible(self.config.mission_name == '矩阵行动')
 
     def _update_run_record_display(self) -> None:
         record = self.run_record

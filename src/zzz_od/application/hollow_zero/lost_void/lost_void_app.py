@@ -27,6 +27,9 @@ from zzz_od.application.hollow_zero.lost_void.lost_void_config import (
 from zzz_od.application.hollow_zero.lost_void.lost_void_run_record import (
     LostVoidRunRecord,
 )
+from zzz_od.application.hollow_zero.lost_void.operation.lost_void_ether_activity import (
+    LostVoidEtherActivity,
+)
 from zzz_od.application.hollow_zero.lost_void.operation.lost_void_run_level import (
     LostVoidRunLevel,
 )
@@ -218,6 +221,21 @@ class LostVoidApp(ZApplication):
     # ========== 矩阵行动入口流程节点 ==========
 
     @node_from(from_name='识别悬赏委托完成进度', status=STATUS_AGAIN_MATRIX)
+    @operation_node(name='矩阵行动-前往活性设置')
+    def matrix_goto_activity(self) -> OperationRoundResult:
+        if not self.config.auto_select_ether_activity:
+            return self.round_success('保持当前活性', wait=0)
+        return self.round_by_goto_screen(
+            screen_name=LostVoidEtherActivity.SCREEN, screen_switch_debounce=3, success_wait=0.5,
+        )
+
+    @node_from(from_name='矩阵行动-前往活性设置', status=LostVoidEtherActivity.SCREEN)
+    @operation_node(name='矩阵行动-选择以太活性')
+    def matrix_select_activity(self) -> OperationRoundResult:
+        return self.round_by_op_result(LostVoidEtherActivity(self.ctx).execute(), wait=0)
+
+    @node_from(from_name='矩阵行动-前往活性设置', status='保持当前活性')
+    @node_from(from_name='矩阵行动-选择以太活性')
     @operation_node(name='矩阵行动-前往入口')
     def matrix_goto_entry(self) -> OperationRoundResult:
         # 排除因为ocr太慢导致的错误信息

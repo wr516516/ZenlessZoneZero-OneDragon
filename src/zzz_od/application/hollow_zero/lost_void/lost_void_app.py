@@ -698,6 +698,15 @@ class LostVoidApp(ZApplication):
                 success_wait=1, retry_wait=1)
 
     @node_from(from_name='选择周期增益')
+    @operation_node(name='常规副本-选择以太活性')
+    def select_ether_activity(self) -> OperationRoundResult:
+        # 展开列表会遮住特遣代理人和周期增益，因此在调查战略及增益设置完成后再勾选。
+        if not self.config.auto_select_ether_activity:
+            return self.round_success('保持当前活性', wait=0)
+        op = LostVoidEtherActivity(self.ctx, screen_name=f'迷失之地-{self.config.mission_name}')
+        return self.round_by_op_result(op.execute(), wait=0)
+
+    @node_from(from_name='常规副本-选择以太活性')
     @operation_node(name='下一步')
     def click_next(self) -> OperationRoundResult:
         return self.round_by_find_and_click_area(screen_name='通用-出战', area_name='按钮-下一步',

@@ -3816,6 +3816,34 @@
     - 198
     - 1796
     - 296
+  - area_name: 按钮-以太活性
+    area_type: none
+    pc_rect:
+    - 1756
+    - 828
+    - 1816
+    - 888
+  - area_name: 区域-以太活性列表
+    area_type: none
+    pc_rect:
+    - 990
+    - 344
+    - 1808
+    - 803
+  - area_name: 区域-以太活性勾选
+    area_type: none
+    pc_rect:
+    - 1672
+    - 344
+    - 1808
+    - 803
+  - area_name: 区域-以太活性下箭头
+    area_type: none
+    pc_rect:
+    - 1372
+    - 785
+    - 1425
+    - 809
 - screen_id: lost_void_entry_standard
   screen_name: 迷失之地-入口-常规
   app_id: lost_void
@@ -3953,6 +3981,34 @@
     - 198
     - 1796
     - 296
+  - area_name: 按钮-以太活性
+    area_type: none
+    pc_rect:
+    - 1756
+    - 828
+    - 1816
+    - 888
+  - area_name: 区域-以太活性列表
+    area_type: none
+    pc_rect:
+    - 990
+    - 344
+    - 1808
+    - 803
+  - area_name: 区域-以太活性勾选
+    area_type: none
+    pc_rect:
+    - 1672
+    - 344
+    - 1808
+    - 803
+  - area_name: 区域-以太活性下箭头
+    area_type: none
+    pc_rect:
+    - 1372
+    - 785
+    - 1425
+    - 809
 - screen_id: lost_void_gear
   screen_name: 迷失之地-武备选择
   app_id: lost_void
